@@ -419,7 +419,7 @@
 
     <section class="achievements">
       <h2>🏆 Достижения</h2>
-      <div class="achievements-note">Засчитываются только твои ручные тапы. Автокликер не учитывается.</div>
+      <div class="achievements-note">Тапы и криты засчитываются только вручную. Автокликер не учитывается.</div>
       <div id="achievementList"></div>
     </section>
 
@@ -462,13 +462,16 @@
   let passiveLevel = 0;
   let critLevel    = 0;
   let critCount    = 0;
+  let manualCrits = 0;                 // только ручные криты (автокликер не считается)
+  let claimedCritAchievements = [];    // индексы полученных крит-достижений
 
   let soundOn = true;   // звук включён по умолчанию
 
-  // ---------- Настройки улучшений ----------
-  const TAP_BASE     = 100, TAP_MULT     = 4;
+    // ---------- Настройки улучшений ----------
+  // Цена каждого следующего уровня = предыдущая × 2
+  const TAP_BASE     = 100, TAP_MULT     = 2;
   const PASSIVE_BASE = 100, PASSIVE_MULT = 2;
-  const CRIT_BASE    = 100, CRIT_MULT    = 3;
+  const CRIT_BASE    = 100, CRIT_MULT    = 2;
 
   const VALUE_MULT         = 1.7;
   const TAP_VALUE_BASE     = 1;
@@ -498,7 +501,12 @@
     if (passiveLevel === 0) return 0;
     return PASSIVE_VALUE_BASE * Math.pow(VALUE_MULT, passiveLevel - 1);
   }
-  function getCritChance()    { return CRIT_BASE_CHANCE + CRIT_CHANCE_STEP * critLevel; }
+    function getCritChance() {
+    const bonus = CRIT_ACHIEVEMENTS.reduce(
+      (sum, a, i) => claimedCritAchievements.includes(i) ? sum + a.bonus : sum, 0
+    );
+    return CRIT_BASE_CHANCE + CRIT_CHANCE_STEP * critLevel + bonus;
+  }
 
   // ---------- Форматирование ----------
   function fmt(v) {
@@ -532,14 +540,21 @@
   // ---------- Сохранение / загрузка ----------
   const STORAGE_KEY = 'rub-clicker';
   const ACHIEVEMENTS = [
+  
     { target: 100, reward: 2500 },
     { target: 1000, reward: 10000 },
     { target: 50000, reward: 40000 },
     { target: 100000, reward: 50000 },
     { target: 1000000, reward: 100000 }
   ];
-
+  // Достижения за криты: награда — прибавка к проценту крита
+  const CRIT_ACHIEVEMENTS = [
+    { target: 20,   bonus: 2 },
+    { target: 200,  bonus: 2 },
+    { target: 1000, bonus: 6 }
+  ];
   function save() {
+    manualCrits, claimedCritAchievements
     try {
       localStorage.setItem(STORAGE_KEY, JSON.stringify({
         taps, manualTaps, claimedAchievements, balance, tapLevel, passiveLevel, critLevel, critCount, soundOn,
@@ -563,6 +578,9 @@
       passiveLevel = Math.max(0, Number(saved.passiveLevel) || 0);
       critLevel    = Math.max(0, Number(saved.critLevel) || 0);
       critCount    = Math.max(0, Number(saved.critCount) || 0);
+     manualCrits = Math.max(0, Number(saved.manualCrits) || 0);
+      claimedCritAchievements = Array.isArray(saved.claimedCritAchievements)
+     ? saved.claimedCritAchievements : [];
       soundOn      = saved.soundOn !== false;
 
       const now = Date.now();
@@ -610,21 +628,38 @@
     return unlockedAny;
   }
 
-  function renderAchievements() {
+    function renderAchievements() {
     const list = document.getElementById('achievementList');
-    list.innerHTML = ACHIEVEMENTS.map((achievement, index) => {
+
+    const tapHTML = ACHIEVEMENTS.map((achievement, index) => {
       const done = claimedAchievements.includes(index);
       const progress = Math.min(manualTaps, achievement.target);
       return `
         <div class="achievement-card ${done ? 'done' : ''}">
           <div class="achievement-icon">${done ? '🏅' : '🎯'}</div>
           <div class="achievement-info">
-            <div class="achievement-title">Уровень ${index + 1} · ${achievement.target.toLocaleString('ru-RU')} тапов</div>
+            <div class="achievement-title">Тапов · ур. ${index + 1} · ${achievement.target.toLocaleString('ru-RU')}</div>
             <div class="achievement-desc">${done ? 'Выполнено!' : progress.toLocaleString('ru-RU') + ' / ' + achievement.target.toLocaleString('ru-RU')}</div>
           </div>
           <div class="achievement-reward">${done ? '✓ Получено' : '+' + achievement.reward.toLocaleString('ru-RU') + ' ₽'}</div>
         </div>`;
     }).join('');
+
+    const critHTML = CRIT_ACHIEVEMENTS.map((achievement, index) => {
+      const done = claimedCritAchievements.includes(index);
+      const progress = Math.min(manualCrits, achievement.target);
+      return `
+        <div class="achievement-card ${done ? 'done' : ''}">
+          <div class="achievement-icon">${done ? '💥' : '🎯'}</div>
+          <div class="achievement-info">
+            <div class="achievement-title">Критов · ур. ${index + 1} · ${achievement.target.toLocaleString('ru-RU')}</div>
+            <div class="achievement-desc">${done ? 'Выполнено!' : progress.toLocaleString('ru-RU') + ' / ' + achievement.target.toLocaleString('ru-RU')}</div>
+          </div>
+          <div class="achievement-reward">${done ? '✓ +' + achievement.bonus + '% крита' : '+' + achievement.bonus + '% к криту'}</div>
+        </div>`;
+    }).join('');
+
+    list.innerHTML = tapHTML + critHTML;
   }
 
   function render() {
@@ -755,8 +790,23 @@
     taps += 1;
     manualTaps += 1;
     balance += gain;
-    if (isCrit) critCount += 1;
+        if (isCrit) {
+      critCount += 1;
+      manualCrits += 1;
+    }
     checkAchievements();
+    checkCritAchievements();
+      function checkCritAchievements() {
+    let unlockedAny = false;
+    CRIT_ACHIEVEMENTS.forEach((a, index) => {
+      if (manualCrits >= a.target && !claimedCritAchievements.includes(index)) {
+        claimedCritAchievements.push(index);
+        unlockedAny = true;
+      }
+    });
+    if (unlockedAny) playBuySound();
+    return unlockedAny;
+  };
 
     save();
     render();
@@ -881,6 +931,8 @@ function buyCritUpgrade() {
   });
 
   resetEl.addEventListener('click', () => {
+        manualCrits = 0;
+    claimedCritAchievements = [];
     if (!confirm('Точно сбросить весь прогресс?')) return;
     taps = 0;
     manualTaps = 0;
