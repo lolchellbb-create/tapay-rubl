@@ -3,9 +3,6 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<meta name="theme-color" content="#0f1621">
-<link rel="manifest" href="manifest.webmanifest">
-<link rel="icon" href="icon.svg" type="image/svg+xml">
 <title>Тапай рубль</title>
 <style>
   * { box-sizing: border-box; }
@@ -14,7 +11,7 @@
   body {
     min-height: 100vh;
     font-family: 'Segoe UI', Arial, sans-serif;
-    background: radial-gradient(circle at 50% 20%, #2b3a55, #0f1621 70%);
+    background: radial-gradient(circle at 50% 15%, #d99a32 0%, #9a5d16 48%, #4b2b0b 100%);
     color: #f5f7fa;
     user-select: none;
     -webkit-tap-highlight-color: transparent;
@@ -137,12 +134,12 @@
     font-weight: 600;
     letter-spacing: 0.5px;
     margin: 0 0 18px;
-    color: #cdd6e5;
+    color: #fff1cf;
   }
 
   .balance-box {
-    background: rgba(255, 255, 255, 0.06);
-    border: 1px solid rgba(255, 255, 255, 0.1);
+    background: rgba(48, 27, 7, 0.48);
+    border: 1px solid rgba(255, 226, 170, 0.25);
     border-radius: 16px;
     padding: 14px 20px;
     margin-bottom: 22px;
@@ -167,9 +164,10 @@
     display: flex;
     align-items: center;
     justify-content: center;
-    background: radial-gradient(circle at 35% 30%, #ffe9a8, #f2c14e 45%, #c9971f 100%);
+    background: radial-gradient(circle at 35% 25%, #fff8d8, #ffd85c 42%, #e9a91c 76%, #a96a08 100%);
+    border: 5px solid #fff0b0;
     box-shadow:
-      0 0 0 6px rgba(255, 209, 102, 0.15),
+      0 0 0 7px rgba(75, 38, 5, 0.55),
       0 14px 30px rgba(0, 0, 0, 0.45),
       inset 0 -8px 18px rgba(0, 0, 0, 0.25),
       inset 0 8px 18px rgba(255, 255, 255, 0.5);
@@ -192,16 +190,52 @@
     pointer-events: none;
   }
 
-  .stats { font-size: 15px; color: #aab6c9; margin-bottom: 6px; }
+  .stats { font-size: 15px; color: #fff0d0; margin-bottom: 6px; }
   .stats span { color: #fff; font-weight: 700; }
 
   .hint {
     font-size: 12.5px;
-    color: #6f7d92;
+    color: #f0d7aa;
     line-height: 1.5;
     margin: 0 auto 18px;
     max-width: 340px;
   }
+
+  .achievements {
+    margin: 18px auto;
+    padding: 16px;
+    text-align: left;
+    background: rgba(48, 27, 7, 0.58);
+    border: 1px solid rgba(255, 226, 170, 0.28);
+    border-radius: 16px;
+  }
+  .achievements h2 {
+    margin: 0 0 6px;
+    color: #ffe2a1;
+    font-size: 16px;
+    letter-spacing: 1px;
+    text-transform: uppercase;
+  }
+  .achievements-note { color: #f0d7aa; font-size: 12px; margin-bottom: 12px; }
+  #achievementList { display: flex; flex-direction: column; gap: 8px; }
+  .achievement-card {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 10px;
+    border-radius: 10px;
+    background: rgba(255,255,255,0.07);
+    border: 1px solid rgba(255,255,255,0.10);
+  }
+  .achievement-card.done {
+    background: rgba(126, 240, 165, 0.13);
+    border-color: rgba(126, 240, 165, 0.55);
+  }
+  .achievement-icon { font-size: 22px; }
+  .achievement-info { flex: 1; min-width: 0; }
+  .achievement-title { color: #fff5df; font-size: 13px; font-weight: 700; }
+  .achievement-desc { color: #e4c99c; font-size: 11px; margin-top: 3px; }
+  .achievement-reward { color: #ffdc80; font-size: 12px; font-weight: 700; white-space: nowrap; }
 
   .reset {
     background: transparent;
@@ -383,6 +417,12 @@
       В левой панели — автокликер, в правой — улучшения.
     </p>
 
+    <section class="achievements">
+      <h2>🏆 Достижения</h2>
+      <div class="achievements-note">Засчитываются только твои ручные тапы. Автокликер не учитывается.</div>
+      <div id="achievementList"></div>
+    </section>
+
     <button class="reset" id="reset">Сбросить прогресс</button>
   </div>
 
@@ -414,7 +454,9 @@
   let buyTapBtn = null, buyPassiveBtn = null, buyCritBtn = null;
 
   // ---------- Состояние ----------
-  let taps         = 0;
+  let taps         = 0; // общее число тапов, включая автокликер
+  let manualTaps   = 0; // только ручные нажатия по монете
+  let claimedAchievements = [];
   let balance      = 0;
   let tapLevel     = 1;
   let passiveLevel = 0;
@@ -489,11 +531,18 @@
 
   // ---------- Сохранение / загрузка ----------
   const STORAGE_KEY = 'rub-clicker';
+  const ACHIEVEMENTS = [
+    { target: 100, reward: 2500 },
+    { target: 1000, reward: 10000 },
+    { target: 50000, reward: 40000 },
+    { target: 100000, reward: 50000 },
+    { target: 1000000, reward: 100000 }
+  ];
 
   function save() {
     try {
       localStorage.setItem(STORAGE_KEY, JSON.stringify({
-        taps, balance, tapLevel, passiveLevel, critLevel, critCount, soundOn,
+        taps, manualTaps, claimedAchievements, balance, tapLevel, passiveLevel, critLevel, critCount, soundOn,
         autoState: autoclickerState,
         autoEnd:   autoclickerEndTime,
         coolEnd:   autoclickerCooldownEnd
@@ -507,6 +556,8 @@
       if (!saved) return;
 
       taps         = Number(saved.taps)         || 0;
+      manualTaps   = Math.max(0, Number(saved.manualTaps) || 0);
+      claimedAchievements = Array.isArray(saved.claimedAchievements) ? saved.claimedAchievements : [];
       balance      = Number(saved.balance)      || 0;
       tapLevel     = Math.max(1, Number(saved.tapLevel) || 1);
       passiveLevel = Math.max(0, Number(saved.passiveLevel) || 0);
@@ -546,6 +597,36 @@
     }
   }
 
+  function checkAchievements() {
+    let unlockedAny = false;
+    ACHIEVEMENTS.forEach((achievement, index) => {
+      if (manualTaps >= achievement.target && !claimedAchievements.includes(index)) {
+        claimedAchievements.push(index);
+        balance += achievement.reward;
+        unlockedAny = true;
+      }
+    });
+    if (unlockedAny) playBuySound();
+    return unlockedAny;
+  }
+
+  function renderAchievements() {
+    const list = document.getElementById('achievementList');
+    list.innerHTML = ACHIEVEMENTS.map((achievement, index) => {
+      const done = claimedAchievements.includes(index);
+      const progress = Math.min(manualTaps, achievement.target);
+      return `
+        <div class="achievement-card ${done ? 'done' : ''}">
+          <div class="achievement-icon">${done ? '🏅' : '🎯'}</div>
+          <div class="achievement-info">
+            <div class="achievement-title">Уровень ${index + 1} · ${achievement.target.toLocaleString('ru-RU')} тапов</div>
+            <div class="achievement-desc">${done ? 'Выполнено!' : progress.toLocaleString('ru-RU') + ' / ' + achievement.target.toLocaleString('ru-RU')}</div>
+          </div>
+          <div class="achievement-reward">${done ? '✓ Получено' : '+' + achievement.reward.toLocaleString('ru-RU') + ' ₽'}</div>
+        </div>`;
+    }).join('');
+  }
+
   function render() {
     balanceEl.textContent     = fmt(balance);
     tapsEl.textContent        = taps.toLocaleString('ru-RU');
@@ -555,6 +636,7 @@
     critCountEl.textContent   = critCount.toLocaleString('ru-RU');
     updateSoundBtn();
     renderUpgrades();
+    renderAchievements();
     updateAutoclickerUI();
   }
 
@@ -671,8 +753,10 @@
     const gain   = isCrit ? base * CRIT_MULTIPLIER : base;
 
     taps += 1;
+    manualTaps += 1;
     balance += gain;
     if (isCrit) critCount += 1;
+    checkAchievements();
 
     save();
     render();
@@ -799,6 +883,8 @@ function buyCritUpgrade() {
   resetEl.addEventListener('click', () => {
     if (!confirm('Точно сбросить весь прогресс?')) return;
     taps = 0;
+    manualTaps = 0;
+    claimedAchievements = [];
     balance = 0;
     tapLevel = 1;
     passiveLevel = 0;
@@ -816,12 +902,5 @@ function buyCritUpgrade() {
   render();
 </script>
 
-<script>
-  if ("serviceWorker" in navigator) {
-    window.addEventListener("load", () => {
-      navigator.serviceWorker.register("./sw.js").catch(console.error);
-    });
-  }
-</script>
 </body>
 </html>
