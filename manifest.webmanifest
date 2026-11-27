@@ -1,0 +1,14 @@
+{
+  "name": "Тапай рубль",
+  "short_name": "Тапай рубль",
+  "description": "Кликер-игра: тапай по рублю и покупай улучшения.",
+  "start_url": "./index.html",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#0f1621",
+  "theme_color": "#0f1621",
+  "icons": [
+    {"src": "icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any maskable"}
+  ]
+}

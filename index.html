@@ -1,0 +1,827 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="theme-color" content="#0f1621">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<title>Тапай рубль</title>
+<style>
+  * { box-sizing: border-box; }
+  html, body { margin: 0; padding: 0; }
+
+  body {
+    min-height: 100vh;
+    font-family: 'Segoe UI', Arial, sans-serif;
+    background: radial-gradient(circle at 50% 20%, #2b3a55, #0f1621 70%);
+    color: #f5f7fa;
+    user-select: none;
+    -webkit-tap-highlight-color: transparent;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 20px;
+    overflow-x: hidden;
+  }
+
+  /* ===== Кнопки в верхнем левом углу ===== */
+  .top-left {
+    position: fixed;
+    top: 16px;
+    left: 16px;
+    z-index: 100;
+    display: flex;
+    gap: 8px;
+  }
+
+  .save-btn, .sound-btn {
+    background: rgba(255, 209, 102, 0.15);
+    border: 1px solid rgba(255, 209, 102, 0.4);
+    color: #ffd166;
+    padding: 9px 14px;
+    border-radius: 10px;
+    font-size: 13px;
+    font-weight: 600;
+    cursor: pointer;
+    font-family: inherit;
+    transition: 0.15s;
+    backdrop-filter: blur(8px);
+  }
+  .save-btn:hover, .sound-btn:hover { background: rgba(255, 209, 102, 0.28); }
+  .save-btn.saved {
+    background: rgba(126, 240, 165, 0.25);
+    border-color: rgba(126, 240, 165, 0.6);
+    color: #7ef0a5;
+  }
+  .sound-btn.muted {
+    color: #8a97ad;
+    border-color: rgba(255, 255, 255, 0.2);
+    background: rgba(255, 255, 255, 0.05);
+  }
+
+  .app {
+    display: flex;
+    gap: 20px;
+    align-items: flex-start;
+    justify-content: center;
+    width: 100%;
+    max-width: 1100px;
+    flex-wrap: wrap;
+  }
+
+  .left-panel {
+    flex: 1 1 220px;
+    max-width: 260px;
+    align-self: stretch;
+  }
+
+  .autoclicker-box {
+    background: rgba(255, 255, 255, 0.04);
+    border: 1px solid rgba(255, 255, 255, 0.08);
+    border-radius: 16px;
+    padding: 18px;
+  }
+  .autoclicker-box h2 {
+    font-size: 15px;
+    text-transform: uppercase;
+    letter-spacing: 1.5px;
+    color: #8a97ad;
+    margin: 0 0 14px;
+    font-weight: 600;
+  }
+  .autoclicker-desc {
+    font-size: 12px;
+    color: #8a97ad;
+    line-height: 1.5;
+    margin-bottom: 12px;
+  }
+  .autoclicker-desc b { color: #cdd6e5; font-weight: 600; }
+
+  .autoclicker-btn {
+    width: 100%;
+    background: #ffd166;
+    color: #1a1a1a;
+    border: none;
+    padding: 12px 14px;
+    border-radius: 10px;
+    font-size: 14px;
+    font-weight: 700;
+    cursor: pointer;
+    transition: 0.15s;
+    font-family: inherit;
+  }
+  .autoclicker-btn:hover:not(:disabled) { background: #ffde8a; transform: translateY(-1px); }
+  .autoclicker-btn:disabled {
+    background: rgba(255, 255, 255, 0.08);
+    color: #6f7d92;
+    cursor: not-allowed;
+  }
+  .autoclicker-btn.active {
+    background: #7ef0a5;
+    color: #1a1a1a;
+    animation: pulse 1.2s ease-in-out infinite;
+  }
+  @keyframes pulse {
+    0%, 100% { box-shadow: 0 0 0 0 rgba(126, 240, 165, 0.5); }
+    50%      { box-shadow: 0 0 0 10px rgba(126, 240, 165, 0); }
+  }
+
+  .game {
+    flex: 1 1 320px;
+    max-width: 420px;
+    text-align: center;
+  }
+  h1 {
+    font-size: 22px;
+    font-weight: 600;
+    letter-spacing: 0.5px;
+    margin: 0 0 18px;
+    color: #cdd6e5;
+  }
+
+  .balance-box {
+    background: rgba(255, 255, 255, 0.06);
+    border: 1px solid rgba(255, 255, 255, 0.1);
+    border-radius: 16px;
+    padding: 14px 20px;
+    margin-bottom: 22px;
+  }
+  .balance-box .label {
+    font-size: 12px;
+    text-transform: uppercase;
+    letter-spacing: 1.5px;
+    color: #8a97ad;
+    margin-bottom: 4px;
+  }
+  .balance { font-size: 30px; font-weight: 700; color: #ffd166; }
+  .passive-rate { font-size: 12px; color: #7ef0a5; margin-top: 4px; font-weight: 600; }
+
+  .coin {
+    width: 190px;
+    height: 190px;
+    border-radius: 50%;
+    border: none;
+    cursor: pointer;
+    margin: 0 auto 22px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: radial-gradient(circle at 35% 30%, #ffe9a8, #f2c14e 45%, #c9971f 100%);
+    box-shadow:
+      0 0 0 6px rgba(255, 209, 102, 0.15),
+      0 14px 30px rgba(0, 0, 0, 0.45),
+      inset 0 -8px 18px rgba(0, 0, 0, 0.25),
+      inset 0 8px 18px rgba(255, 255, 255, 0.5);
+    transition: transform 0.08s ease, box-shadow 0.08s ease;
+    outline: none;
+  }
+  .coin:hover {
+    box-shadow:
+      0 0 0 10px rgba(255, 209, 102, 0.2),
+      0 16px 34px rgba(0, 0, 0, 0.5),
+      inset 0 -8px 18px rgba(0, 0, 0, 0.25),
+      inset 0 8px 18px rgba(255, 255, 255, 0.5);
+  }
+  .coin.pressed { transform: scale(0.93); }
+  .coin-symbol {
+    font-size: 96px;
+    font-weight: 800;
+    color: #8a6416;
+    text-shadow: 0 2px 0 rgba(255, 255, 255, 0.55), 0 -2px 2px rgba(0, 0, 0, 0.25);
+    pointer-events: none;
+  }
+
+  .stats { font-size: 15px; color: #aab6c9; margin-bottom: 6px; }
+  .stats span { color: #fff; font-weight: 700; }
+
+  .hint {
+    font-size: 12.5px;
+    color: #6f7d92;
+    line-height: 1.5;
+    margin: 0 auto 18px;
+    max-width: 340px;
+  }
+
+  .reset {
+    background: transparent;
+    color: #8a97ad;
+    border: 1px solid rgba(255, 255, 255, 0.15);
+    padding: 9px 18px;
+    border-radius: 10px;
+    font-size: 13px;
+    cursor: pointer;
+    transition: 0.15s;
+  }
+  .reset:hover { color: #fff; border-color: rgba(255, 255, 255, 0.35); }
+
+  .upgrades {
+    flex: 1 1 280px;
+    max-width: 340px;
+    background: rgba(255, 255, 255, 0.04);
+    border: 1px solid rgba(255, 255, 255, 0.08);
+    border-radius: 16px;
+    padding: 18px;
+    align-self: stretch;
+  }
+  .upgrades h2 {
+    font-size: 15px;
+    text-transform: uppercase;
+    letter-spacing: 1.5px;
+    color: #8a97ad;
+    margin: 0 0 14px;
+    font-weight: 600;
+  }
+  #upgradeList { display: flex; flex-direction: column; gap: 10px; }
+
+  .upgrade-card {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    background: rgba(255, 255, 255, 0.04);
+    border: 1px solid rgba(255, 255, 255, 0.08);
+    border-radius: 12px;
+    padding: 12px;
+    transition: 0.15s;
+  }
+  .upgrade-card.available {
+    border-color: rgba(126, 240, 165, 0.5);
+    background: rgba(126, 240, 165, 0.06);
+  }
+  .upgrade-icon {
+    font-size: 24px;
+    flex-shrink: 0;
+    width: 36px;
+    height: 36px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: rgba(255, 209, 102, 0.12);
+    border-radius: 10px;
+  }
+  .upgrade-body { flex: 1; min-width: 0; text-align: left; }
+  .upgrade-title { font-size: 14px; font-weight: 600; color: #fff; margin-bottom: 2px; }
+  .upgrade-desc { font-size: 12px; color: #8a97ad; line-height: 1.3; }
+
+  .upgrade-btn {
+    background: #ffd166;
+    color: #1a1a1a;
+    border: none;
+    padding: 8px 12px;
+    border-radius: 8px;
+    font-size: 12.5px;
+    font-weight: 700;
+    cursor: pointer;
+    transition: 0.15s;
+    flex-shrink: 0;
+  }
+  .upgrade-btn:hover:not(:disabled) { background: #ffde8a; transform: translateY(-1px); }
+  .upgrade-btn:disabled {
+    background: rgba(255, 255, 255, 0.08);
+    color: #6f7d92;
+    cursor: not-allowed;
+  }
+
+  .float {
+    position: fixed;
+    font-size: 22px;
+    font-weight: 800;
+    color: #7ef0a5;
+    text-shadow: 0 2px 6px rgba(0, 0, 0, 0.6);
+    pointer-events: none;
+    transform: translate(-50%, -50%);
+    animation: floatUp 0.9s ease-out forwards;
+    z-index: 10;
+  }
+  .float.crit {
+    font-size: 30px;
+    color: #ffb84d;
+    text-shadow: 0 2px 10px rgba(255, 140, 0, 0.8), 0 0 20px rgba(255, 180, 60, 0.6);
+    animation: critFloatUp 1.1s ease-out forwards;
+  }
+  @keyframes floatUp {
+    0%   { opacity: 1; transform: translate(-50%, -50%) scale(0.8); }
+    25%  { opacity: 1; transform: translate(-50%, -70%) scale(1.15); }
+    100% { opacity: 0; transform: translate(-50%, -160%) scale(1); }
+  }
+  @keyframes critFloatUp {
+    0%   { opacity: 1; transform: translate(-50%, -50%) scale(0.6) rotate(-6deg); }
+    20%  { opacity: 1; transform: translate(-50%, -70%) scale(1.4) rotate(3deg); }
+    60%  { opacity: 1; transform: translate(-50%, -130%) scale(1.15) rotate(-2deg); }
+    100% { opacity: 0; transform: translate(-50%, -200%) scale(1) rotate(0deg); }
+  }
+
+  .coin.crit-flash { animation: critFlash 0.35s ease-out; }
+  @keyframes critFlash {
+    0%   { box-shadow: 0 0 0 6px rgba(255, 209, 102, 0.15), 0 14px 30px rgba(0,0,0,0.45), inset 0 -8px 18px rgba(0,0,0,0.25), inset 0 8px 18px rgba(255,255,255,0.5); }
+    50%  { box-shadow: 0 0 0 16px rgba(255, 180, 60, 0.6), 0 14px 40px rgba(255, 150, 0, 0.7), inset 0 -8px 18px rgba(0,0,0,0.25), inset 0 8px 18px rgba(255,255,255,0.7); }
+    100% { box-shadow: 0 0 0 6px rgba(255, 209, 102, 0.15), 0 14px 30px rgba(0,0,0,0.45), inset 0 -8px 18px rgba(0,0,0,0.25), inset 0 8px 18px rgba(255,255,255,0.5); }
+  }
+
+  @keyframes breathe {
+    0%, 100% { transform: scale(1); }
+    50%      { transform: scale(1.03); }
+  }
+  .coin:not(.pressed):not(.crit-flash) { animation: breathe 2.4s ease-in-out infinite; }
+
+  @media (max-width: 800px) {
+    .app { flex-direction: column; align-items: center; }
+    .game { order: -1; max-width: 420px; }
+    .left-panel, .upgrades { max-width: 420px; width: 100%; align-self: auto; }
+  }
+</style>
+</head>
+<body>
+
+<!-- ===== Верхний левый угол: звук + сохранение ===== -->
+<div class="top-left">
+  <button class="sound-btn" id="soundBtn" title="Включить/выключить звук">🔊 Звук</button>
+  <button class="save-btn" id="saveBtn" title="Сохранить прогресс">💾 Сохранить</button>
+</div>
+
+<!-- ===== Звуки ===== -->
+<!-- Если файлов нет — игра просто работает без звука -->
+<audio id="clickSound" src="click.mp3" preload="auto"></audio>
+<audio id="critSound"  src="crit.mp3"  preload="auto"></audio>
+<audio id="buySound"   src="buy.mp3"   preload="auto"></audio>
+
+<div class="app">
+  <aside class="left-panel">
+    <div class="autoclicker-box">
+      <h2>Автокликер</h2>
+      <div class="autoclicker-desc">
+        Тапает <b>10 раз в секунду</b>.<br>
+        Длительность: <b>20 с</b><br>
+        Перезарядка: <b>30 с</b>
+      </div>
+      <button class="autoclicker-btn" id="autoclickerBtn">Купить · 100 ₽</button>
+    </div>
+  </aside>
+
+  <div class="game">
+    <h1>Тапай рубль</h1>
+
+    <div class="balance-box">
+      <div class="label">Баланс</div>
+      <div class="balance"><span id="balance">0</span> ₽</div>
+      <div class="passive-rate" id="passiveRate">+0 ₽/сек</div>
+    </div>
+
+    <button class="coin" id="coin" aria-label="Тапнуть по рублю">
+      <span class="coin-symbol">₽</span>
+    </button>
+
+    <div class="stats">
+      Тапов: <span id="taps">0</span> · За тап: <span id="tapValue">1</span> ₽
+    </div>
+    <div class="stats">
+      Крит: <span id="critChance">3</span>% · Критов: <span id="critCount">0</span>
+    </div>
+
+    <p class="hint">
+      Тапай по рублю и прокачивай силу тапа, пассивный доход и шанс крита.
+      В левой панели — автокликер, в правой — улучшения.
+    </p>
+
+    <button class="reset" id="reset">Сбросить прогресс</button>
+  </div>
+
+  <aside class="upgrades">
+    <h2>Улучшения</h2>
+    <div id="upgradeList"></div>
+  </aside>
+</div>
+
+<script>
+  // ---------- Элементы ----------
+  const coinEl          = document.getElementById('coin');
+  const balanceEl       = document.getElementById('balance');
+  const tapsEl          = document.getElementById('taps');
+  const tapValueEl      = document.getElementById('tapValue');
+  const passiveRateEl   = document.getElementById('passiveRate');
+  const critChanceEl    = document.getElementById('critChance');
+  const critCountEl     = document.getElementById('critCount');
+  const upgradeList     = document.getElementById('upgradeList');
+  const resetEl         = document.getElementById('reset');
+  const saveBtn         = document.getElementById('saveBtn');
+  const soundBtn        = document.getElementById('soundBtn');
+  const autoclickerBtn  = document.getElementById('autoclickerBtn');
+
+  const clickSound = document.getElementById('clickSound');
+  const critSound  = document.getElementById('critSound');
+  const buySound   = document.getElementById('buySound');
+
+  let buyTapBtn = null, buyPassiveBtn = null, buyCritBtn = null;
+
+  // ---------- Состояние ----------
+  let taps         = 0;
+  let balance      = 0;
+  let tapLevel     = 1;
+  let passiveLevel = 0;
+  let critLevel    = 0;
+  let critCount    = 0;
+
+  let soundOn = true;   // звук включён по умолчанию
+
+  // ---------- Настройки улучшений ----------
+  const TAP_BASE     = 100, TAP_MULT     = 4;
+  const PASSIVE_BASE = 100, PASSIVE_MULT = 2;
+  const CRIT_BASE    = 100, CRIT_MULT    = 3;
+
+  const VALUE_MULT         = 1.7;
+  const TAP_VALUE_BASE     = 1;
+  const PASSIVE_VALUE_BASE = 1;
+
+  const CRIT_BASE_CHANCE = 3;
+  const CRIT_CHANCE_STEP = 0.3;
+  const CRIT_MULTIPLIER  = 3;
+
+  // ---------- Настройки автокликера ----------
+  const AUTOCLICKER_COST     = 100;
+  const AUTOCLICKER_DURATION = 20000;
+  const AUTOCLICKER_COOLDOWN = 30000;
+  const AUTOCLICKER_TICK     = 100;
+
+  let autoclickerState       = 'idle';
+  let autoclickerEndTime     = 0;
+  let autoclickerCooldownEnd = 0;
+
+  // ---------- Формулы ----------
+  function getTapUpgradeCost()     { return TAP_BASE     * Math.pow(TAP_MULT,     tapLevel - 1); }
+  function getPassiveUpgradeCost() { return PASSIVE_BASE * Math.pow(PASSIVE_MULT, passiveLevel); }
+  function getCritUpgradeCost()    { return CRIT_BASE    * Math.pow(CRIT_MULT,    critLevel); }
+
+  function getTapValue()      { return TAP_VALUE_BASE * Math.pow(VALUE_MULT, tapLevel - 1); }
+  function getPassiveIncome() {
+    if (passiveLevel === 0) return 0;
+    return PASSIVE_VALUE_BASE * Math.pow(VALUE_MULT, passiveLevel - 1);
+  }
+  function getCritChance()    { return CRIT_BASE_CHANCE + CRIT_CHANCE_STEP * critLevel; }
+
+  // ---------- Форматирование ----------
+  function fmt(v) {
+    const rounded = Math.round(v * 10) / 10;
+    return rounded.toLocaleString('ru-RU', { maximumFractionDigits: 1 });
+  }
+  function fmtChance(v) {
+    const rounded = Math.round(v * 10) / 10;
+    return rounded.toLocaleString('ru-RU', { maximumFractionDigits: 1 });
+  }
+
+  // ---------- Звуки ----------
+  // Громкость пониженная, чтобы 10 кликов/сек не резали слух
+  clickSound.volume = 0.35;
+  critSound.volume  = 0.6;
+  buySound.volume   = 0.5;
+
+  function playSound(el) {
+    if (!soundOn) return;
+    try {
+      el.currentTime = 0;   // сброс в начало — для быстрого повтора
+      const p = el.play();
+      if (p && typeof p.catch === 'function') p.catch(() => {});
+    } catch (e) {}
+  }
+
+  function playClickSound() { playSound(clickSound); }
+  function playCritSound()  { playSound(critSound); }
+  function playBuySound()   { playSound(buySound); }
+
+  // ---------- Сохранение / загрузка ----------
+  const STORAGE_KEY = 'rub-clicker';
+
+  function save() {
+    try {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify({
+        taps, balance, tapLevel, passiveLevel, critLevel, critCount, soundOn,
+        autoState: autoclickerState,
+        autoEnd:   autoclickerEndTime,
+        coolEnd:   autoclickerCooldownEnd
+      }));
+    } catch (e) {}
+  }
+
+  function load() {
+    try {
+      const saved = JSON.parse(localStorage.getItem(STORAGE_KEY) || 'null');
+      if (!saved) return;
+
+      taps         = Number(saved.taps)         || 0;
+      balance      = Number(saved.balance)      || 0;
+      tapLevel     = Math.max(1, Number(saved.tapLevel) || 1);
+      passiveLevel = Math.max(0, Number(saved.passiveLevel) || 0);
+      critLevel    = Math.max(0, Number(saved.critLevel) || 0);
+      critCount    = Math.max(0, Number(saved.critCount) || 0);
+      soundOn      = saved.soundOn !== false;
+
+      const now = Date.now();
+      if (saved.autoState === 'active' && saved.autoEnd > now) {
+        autoclickerState   = 'active';
+        autoclickerEndTime = Number(saved.autoEnd);
+      } else if (saved.autoState === 'active') {
+        const coolEnd = Number(saved.autoEnd) + AUTOCLICKER_COOLDOWN;
+        if (coolEnd > now) {
+          autoclickerState       = 'cooldown';
+          autoclickerCooldownEnd = coolEnd;
+        } else {
+          autoclickerState = 'idle';
+        }
+      } else if (saved.autoState === 'cooldown' && saved.coolEnd > now) {
+        autoclickerState       = 'cooldown';
+        autoclickerCooldownEnd = Number(saved.coolEnd);
+      } else {
+        autoclickerState = 'idle';
+      }
+    } catch (e) {}
+  }
+
+  // ---------- Отрисовка ----------
+  function updateSoundBtn() {
+    if (soundOn) {
+      soundBtn.textContent = '🔊 Звук';
+      soundBtn.classList.remove('muted');
+    } else {
+      soundBtn.textContent = '🔇 Звук';
+      soundBtn.classList.add('muted');
+    }
+  }
+
+  function render() {
+    balanceEl.textContent     = fmt(balance);
+    tapsEl.textContent        = taps.toLocaleString('ru-RU');
+    tapValueEl.textContent    = fmt(getTapValue());
+    passiveRateEl.textContent = '+' + fmt(getPassiveIncome()) + ' ₽/сек';
+    critChanceEl.textContent  = fmtChance(getCritChance());
+    critCountEl.textContent   = critCount.toLocaleString('ru-RU');
+    updateSoundBtn();
+    renderUpgrades();
+    updateAutoclickerUI();
+  }
+
+  function renderUpgrades() {
+    const tapCost     = getTapUpgradeCost();
+    const passiveCost = getPassiveUpgradeCost();
+    const critCost    = getCritUpgradeCost();
+
+    const curTap      = getTapValue();
+    const nextTap     = curTap * VALUE_MULT;
+    const curPassive  = getPassiveIncome();
+    const nextPassive = curPassive === 0 ? PASSIVE_VALUE_BASE : curPassive * VALUE_MULT;
+    const curCrit     = getCritChance();
+    const nextCrit    = curCrit + CRIT_CHANCE_STEP;
+
+    const canTap     = balance >= tapCost;
+    const canPassive = balance >= passiveCost;
+    const canCrit    = balance >= critCost;
+
+    upgradeList.innerHTML = `
+      <div class="upgrade-card ${canTap ? 'available' : ''}">
+        <div class="upgrade-icon">⚡</div>
+        <div class="upgrade-body">
+          <div class="upgrade-title">Сила тапа · ур. ${tapLevel}</div>
+          <div class="upgrade-desc">${fmt(curTap)} ₽ → ${fmt(nextTap)} ₽ за тап (×1.7)</div>
+        </div>
+        <button class="upgrade-btn" data-action="buy-tap" ${canTap ? '' : 'disabled'}>
+          ${tapCost.toLocaleString('ru-RU')} ₽
+        </button>
+      </div>
+      <div class="upgrade-card ${canPassive ? 'available' : ''}">
+        <div class="upgrade-icon">💰</div>
+        <div class="upgrade-body">
+          <div class="upgrade-title">Пассивный доход · ур. ${passiveLevel}</div>
+          <div class="upgrade-desc">${fmt(curPassive)} ₽ → ${fmt(nextPassive)} ₽/сек (×1.7)</div>
+        </div>
+        <button class="upgrade-btn" data-action="buy-passive" ${canPassive ? '' : 'disabled'}>
+          ${passiveCost.toLocaleString('ru-RU')} ₽
+        </button>
+      </div>
+      <div class="upgrade-card ${canCrit ? 'available' : ''}">
+        <div class="upgrade-icon">🎯</div>
+        <div class="upgrade-body">
+          <div class="upgrade-title">Шанс крита · ур. ${critLevel}</div>
+          <div class="upgrade-desc">${fmtChance(curCrit)}% → ${fmtChance(nextCrit)}% (×3 к тапу)</div>
+        </div>
+        <button class="upgrade-btn" data-action="buy-crit" ${canCrit ? '' : 'disabled'}>
+          ${critCost.toLocaleString('ru-RU')} ₽
+        </button>
+      </div>
+    `;
+
+    buyTapBtn     = upgradeList.querySelector('[data-action="buy-tap"]');
+    buyPassiveBtn = upgradeList.querySelector('[data-action="buy-passive"]');
+    buyCritBtn    = upgradeList.querySelector('[data-action="buy-crit"]');
+    buyTapBtn.addEventListener('click', buyTapUpgrade);
+    buyPassiveBtn.addEventListener('click', buyPassiveUpgrade);
+    buyCritBtn.addEventListener('click', buyCritUpgrade);
+  }
+
+  function lightUpdate() {
+    balanceEl.textContent   = fmt(balance);
+    tapsEl.textContent      = taps.toLocaleString('ru-RU');
+    critCountEl.textContent = critCount.toLocaleString('ru-RU');
+
+    if (buyTapBtn) {
+      buyTapBtn.disabled = balance < getTapUpgradeCost();
+      buyTapBtn.closest('.upgrade-card').classList.toggle('available', !buyTapBtn.disabled);
+    }
+    if (buyPassiveBtn) {
+      buyPassiveBtn.disabled = balance < getPassiveUpgradeCost();
+      buyPassiveBtn.closest('.upgrade-card').classList.toggle('available', !buyPassiveBtn.disabled);
+    }
+    if (buyCritBtn) {
+      buyCritBtn.disabled = balance < getCritUpgradeCost();
+      buyCritBtn.closest('.upgrade-card').classList.toggle('available', !buyCritBtn.disabled);
+    }
+    updateAutoclickerUI();
+  }
+
+  function updateAutoclickerUI() {
+    if (autoclickerState === 'idle') {
+      const canBuy = balance >= AUTOCLICKER_COST;
+      autoclickerBtn.disabled = !canBuy;
+      autoclickerBtn.textContent = 'Купить · ' + AUTOCLICKER_COST + ' ₽';
+      autoclickerBtn.classList.remove('active');
+    } else if (autoclickerState === 'active') {
+      const left = Math.max(0, (autoclickerEndTime - Date.now()) / 1000);
+      autoclickerBtn.disabled = true;
+      autoclickerBtn.textContent = 'Активен: ' + left.toFixed(1) + ' с';
+      autoclickerBtn.classList.add('active');
+    } else {
+      const left = Math.max(0, (autoclickerCooldownEnd - Date.now()) / 1000);
+      autoclickerBtn.disabled = true;
+      autoclickerBtn.textContent = 'Перезарядка: ' + left.toFixed(1) + ' с';
+      autoclickerBtn.classList.remove('active');
+    }
+  }
+
+  function spawnFloat(x, y, text, isCrit) {
+    const el = document.createElement('div');
+    el.className = 'float' + (isCrit ? ' crit' : '');
+    el.textContent = text;
+    el.style.left = x + 'px';
+    el.style.top  = y + 'px';
+    document.body.appendChild(el);
+    setTimeout(() => el.remove(), isCrit ? 1100 : 900);
+  }
+
+  // ---------- Ручной тап ----------
+  coinEl.addEventListener('click', (e) => {
+    const base   = getTapValue();
+    const isCrit = Math.random() * 100 < getCritChance();
+    const gain   = isCrit ? base * CRIT_MULTIPLIER : base;
+
+    taps += 1;
+    balance += gain;
+    if (isCrit) critCount += 1;
+
+    save();
+    render();
+
+    if (isCrit) {
+      playCritSound();
+      spawnFloat(e.clientX, e.clientY, 'КРИТ! +' + fmt(gain), true);
+      coinEl.classList.remove('crit-flash');
+      void coinEl.offsetWidth;
+      coinEl.classList.add('crit-flash');
+      setTimeout(() => coinEl.classList.remove('crit-flash'), 400);
+    } else {
+      playClickSound();
+      spawnFloat(e.clientX, e.clientY, '+' + fmt(gain), false);
+    }
+
+    coinEl.classList.remove('pressed');
+    void coinEl.offsetWidth;
+    coinEl.classList.add('pressed');
+  });
+
+  // ---------- Покупка улучшений ----------
+  function buyTapUpgrade() {
+  const cost = getTapUpgradeCost();
+  if (balance < cost) return;
+  balance  -= cost;
+  tapLevel += 1;
+  playBuySound();
+  save();
+  render();
+}
+function buyPassiveUpgrade() {
+  const cost = getPassiveUpgradeCost();
+  if (balance < cost) return;
+  balance    -= cost;
+  passiveLevel += 1;
+  playBuySound();
+  save();
+  render();
+}
+function buyCritUpgrade() {
+  const cost = getCritUpgradeCost();
+  if (balance < cost) return;
+  balance  -= cost;
+  critLevel += 1;
+  playBuySound();
+  save();
+  render();
+}
+
+  // ---------- Автокликер ----------
+  autoclickerBtn.addEventListener('click', () => {
+    if (autoclickerState !== 'idle') return;
+    if (balance < AUTOCLICKER_COST) return;
+    balance -= AUTOCLICKER_COST;
+    autoclickerState     = 'active';
+    autoclickerEndTime   = Date.now() + AUTOCLICKER_DURATION;
+    playClickSound();
+    save();
+    render();
+  });
+
+  setInterval(() => {
+    if (autoclickerState === 'idle') return;
+    const now = Date.now();
+
+    if (autoclickerState === 'active') {
+      if (now >= autoclickerEndTime) {
+        autoclickerState       = 'cooldown';
+        autoclickerCooldownEnd = now + AUTOCLICKER_COOLDOWN;
+        save();
+        updateAutoclickerUI();
+        return;
+      }
+
+      const base   = getTapValue();
+      const isCrit = Math.random() * 100 < getCritChance();
+      const gain   = isCrit ? base * CRIT_MULTIPLIER : base;
+      taps    += 1;
+      balance += gain;
+      if (isCrit) critCount += 1;
+
+      lightUpdate();
+    } else if (autoclickerState === 'cooldown') {
+      if (now >= autoclickerCooldownEnd) {
+        autoclickerState = 'idle';
+        save();
+        updateAutoclickerUI();
+        return;
+      }
+      updateAutoclickerUI();
+    }
+  }, AUTOCLICKER_TICK);
+
+  // ---------- Пассивный доход + автосохранение ----------
+  setInterval(() => {
+    const income = getPassiveIncome();
+    if (income > 0) {
+      balance += income;
+      lightUpdate();
+    }
+    save();
+  }, 1000);
+
+  // ---------- Кнопки ----------
+  saveBtn.addEventListener('click', () => {
+    save();
+    saveBtn.classList.add('saved');
+    const orig = saveBtn.textContent;
+    saveBtn.textContent = '✓ Сохранено';
+    setTimeout(() => {
+      saveBtn.textContent = orig;
+      saveBtn.classList.remove('saved');
+    }, 1400);
+  });
+
+  soundBtn.addEventListener('click', () => {
+    soundOn = !soundOn;
+    updateSoundBtn();
+    save();
+    if (soundOn) playClickSound(); // короткий отклик, что звук включился
+  });
+
+  resetEl.addEventListener('click', () => {
+    if (!confirm('Точно сбросить весь прогресс?')) return;
+    taps = 0;
+    balance = 0;
+    tapLevel = 1;
+    passiveLevel = 0;
+    critLevel = 0;
+    critCount = 0;
+    autoclickerState = 'idle';
+    autoclickerEndTime = 0;
+    autoclickerCooldownEnd = 0;
+    save();
+    render();
+  });
+
+  // ---------- Старт ----------
+  load();
+  render();
+</script>
+
+<script>
+  if ("serviceWorker" in navigator) {
+    window.addEventListener("load", () => {
+      navigator.serviceWorker.register("./sw.js").catch(console.error);
+    });
+  }
+</script>
+</body>
+</html>
